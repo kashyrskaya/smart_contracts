@@ -1,0 +1,7 @@
+{
+  "MyTokenV1Module#MyTokenV1": "0xd6503a6822066C999389feD2C05A56715860dc1E",
+  "MyTokenV1Module#MyTokenProxy": "0x84aF13f1F77aFe9129554f634Eff3Cb0dE3BF408",
+  "MyTokenV1Module#MyTokenV1AtProxy": "0x84aF13f1F77aFe9129554f634Eff3Cb0dE3BF408",
+  "MyTokenV2Module#MyTokenV2": "0x780f3d4E1Ac9f063A8cef5E2aF6ebA7552FF7afC",
+  "MyTokenV2Module#MyTokenV2AtProxy": "0x84aF13f1F77aFe9129554f634Eff3Cb0dE3BF408"
+}
