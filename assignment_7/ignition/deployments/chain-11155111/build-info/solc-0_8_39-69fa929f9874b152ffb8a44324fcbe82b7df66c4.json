@@ -1,0 +1,49 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_39-69fa929f9874b152ffb8a44324fcbe82b7df66c4",
+  "solcVersion": "0.8.39",
+  "solcLongVersion": "0.8.39+commit.ce47f2c8",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.23.0"
+  },
+  "userSourceNameMap": {
+    "contracts/MultiSigWallet.sol": "project/contracts/MultiSigWallet.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "osaka",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/MultiSigWallet.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.39;\n\ncontract MultiSigWallet {\n    // Struct\n    struct Transaction {\n        address to;\n        uint256 value;\n        bytes data;\n        bool executed;\n        uint256 numConfirmations;\n    }\n\n    // State Variables\n    address[] public owners;\n    mapping(address => bool) public isOwner;\n    uint256 public numConfirmationsRequired;\n\n    Transaction[] public transactions;\n    mapping(uint256 => mapping(address => bool)) public isConfirmed;\n\n    // Custom Errors\n    error NotOwner();\n    error NotWallet();\n    error TxDoesNotExist(uint256 txIndex);\n    error TxAlreadyExecuted(uint256 txIndex);\n    error TxAlreadyConfirmed(uint256 txIndex);\n    error TxNotConfirmed(uint256 txIndex);\n    error CannotExecuteTx(uint256 txIndex, uint256 numConfirmations, uint256 numConfirmationsRequired);\n    error TxExecutionFailed(uint256 txIndex, bytes returnData);\n    error InvalidOwnersCount();\n    error InvalidThreshold(uint256 threshold, uint256 ownersCount);\n    error InvalidOwnerAddress();\n    error OwnerAlreadyExists(address owner);\n    error OwnerNotFound(address owner);\n    error ThresholdExceedsRemainingOwners(uint256 remainingOwners, uint256 threshold);\n\n    // Events\n    event Deposit(address indexed sender, uint256 amount, uint256 balance);\n    event SubmitTransaction(\n        address indexed owner,\n        uint256 indexed txIndex,\n        address indexed to,\n        uint256 value,\n        bytes data\n    );\n    event ConfirmTransaction(address indexed owner, uint256 indexed txIndex);\n    event RevokeConfirmation(address indexed owner, uint256 indexed txIndex);\n    event ExecuteTransaction(address indexed owner, uint256 indexed txIndex);\n    event OwnerAdded(address indexed owner);\n    event OwnerRemoved(address indexed owner);\n    event ThresholdChanged(uint256 newThreshold);\n\n    // Modifiers\n    modifier onlyOwner() {\n        if (!isOwner[msg.sender]) {\n            revert NotOwner();\n        }\n        _;\n    }\n\n    modifier onlyWallet() {\n        if (msg.sender != address(this)) {\n            revert NotWallet();\n        }\n        _;\n    }\n\n    modifier txExists(uint256 _txIndex) {\n        if (_txIndex >= transactions.length) {\n            revert TxDoesNotExist(_txIndex);\n        }\n        _;\n    }\n\n    modifier notExecuted(uint256 _txIndex) {\n        if (transactions[_txIndex].executed) {\n            revert TxAlreadyExecuted(_txIndex);\n        }\n        _;\n    }\n\n    modifier notConfirmed(uint256 _txIndex) {\n        if (isConfirmed[_txIndex][msg.sender]) {\n            revert TxAlreadyConfirmed(_txIndex);\n        }\n        _;\n    }\n\n    // --- Constructor ---\n    constructor(address[] memory _owners, uint256 _numConfirmationsRequired) {\n        if (_owners.length == 0) {\n            revert InvalidOwnersCount();\n        }\n        if (_numConfirmationsRequired == 0 || _numConfirmationsRequired > _owners.length) {\n            revert InvalidThreshold(_numConfirmationsRequired, _owners.length);\n        }\n\n        for (uint256 i = 0; i < _owners.length; i++) {\n            address owner = _owners[i];\n            if (owner == address(0)) {\n                revert InvalidOwnerAddress();\n            }\n            if (isOwner[owner]) {\n                revert OwnerAlreadyExists(owner);\n            }\n\n            isOwner[owner] = true;\n            owners.push(owner);\n        }\n\n        numConfirmationsRequired = _numConfirmationsRequired;\n    }\n\n    // Receive & Deposit\n    receive() external payable {\n        emit Deposit(msg.sender, msg.value, address(this).balance);\n    }\n\n    function depositETH() external payable {\n        emit Deposit(msg.sender, msg.value, address(this).balance);\n    }\n\n    // Core Transaction Functions\n    function submitTransaction(\n        address _to,\n        uint256 _value,\n        bytes calldata _data\n    ) external onlyOwner returns (uint256 txIndex) {\n        txIndex = transactions.length;\n\n        transactions.push(\n            Transaction({\n                to: _to,\n                value: _value,\n                data: _data,\n                executed: false,\n                numConfirmations: 0\n            })\n        );\n\n        emit SubmitTransaction(msg.sender, txIndex, _to, _value, _data);\n    }\n\n    function confirmTransaction(\n        uint256 _txIndex\n    ) external onlyOwner txExists(_txIndex) notExecuted(_txIndex) notConfirmed(_txIndex) {\n        isConfirmed[_txIndex][msg.sender] = true;\n        transactions[_txIndex].numConfirmations += 1;\n\n        emit ConfirmTransaction(msg.sender, _txIndex);\n    }\n\n    function revokeConfirmation(\n        uint256 _txIndex\n    ) external onlyOwner txExists(_txIndex) notExecuted(_txIndex) {\n        if (!isConfirmed[_txIndex][msg.sender]) {\n            revert TxNotConfirmed(_txIndex);\n        }\n\n        isConfirmed[_txIndex][msg.sender] = false;\n        transactions[_txIndex].numConfirmations -= 1;\n\n        emit RevokeConfirmation(msg.sender, _txIndex);\n    }\n\n    function executeTransaction(\n        uint256 _txIndex\n    ) external onlyOwner txExists(_txIndex) notExecuted(_txIndex) {\n        Transaction storage txn = transactions[_txIndex];\n\n        if (txn.numConfirmations < numConfirmationsRequired) {\n            revert CannotExecuteTx(_txIndex, txn.numConfirmations, numConfirmationsRequired);\n        }\n\n        txn.executed = true;\n\n        (bool success, bytes memory returnData) = txn.to.call{value: txn.value}(txn.data);\n        if (!success) {\n            revert TxExecutionFailed(_txIndex, returnData);\n        }\n\n        emit ExecuteTransaction(msg.sender, _txIndex);\n    }\n\n    // Dynamic Owner Management (onlyWallet)\n    function addOwner(address _owner) external onlyWallet {\n        if (_owner == address(0)) {\n            revert InvalidOwnerAddress();\n        }\n        if (isOwner[_owner]) {\n            revert OwnerAlreadyExists(_owner);\n        }\n\n        isOwner[_owner] = true;\n        owners.push(_owner);\n\n        emit OwnerAdded(_owner);\n    }\n\n    function removeOwner(address _owner) external onlyWallet {\n        if (!isOwner[_owner]) {\n            revert OwnerNotFound(_owner);\n        }\n        if (owners.length - 1 < numConfirmationsRequired) {\n            revert ThresholdExceedsRemainingOwners(owners.length - 1, numConfirmationsRequired);\n        }\n\n        isOwner[_owner] = false;\n\n        uint256 len = owners.length;\n        for (uint256 i = 0; i < len; i++) {\n            if (owners[i] == _owner) {\n                owners[i] = owners[len - 1];\n                owners.pop();\n                break;\n            }\n        }\n\n        emit OwnerRemoved(_owner);\n    }\n\n    function changeThreshold(uint256 _newThreshold) external onlyWallet {\n        if (_newThreshold == 0 || _newThreshold > owners.length) {\n            revert InvalidThreshold(_newThreshold, owners.length);\n        }\n\n        numConfirmationsRequired = _newThreshold;\n\n        emit ThresholdChanged(_newThreshold);\n    }\n\n    // View Helpers\n    function getOwners() external view returns (address[] memory) {\n        return owners;\n    }\n\n    function getTransactionCount() external view returns (uint256) {\n        return transactions.length;\n    }\n\n    function getTransaction(\n        uint256 _txIndex\n    )\n        external\n        view\n        txExists(_txIndex)\n        returns (\n            address to,\n            uint256 value,\n            bytes memory data,\n            bool executed,\n            uint256 numConfirmations\n        )\n    {\n        Transaction storage txn = transactions[_txIndex];\n        return (txn.to, txn.value, txn.data, txn.executed, txn.numConfirmations);\n    }\n}\n"
+      }
+    }
+  }
+}
